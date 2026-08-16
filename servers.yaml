@@ -1,0 +1,6 @@
+# upstream mcp servers the gateway fronts
+servers:
+  - name: notes
+    transport: stdio
+    command: python
+    args: ["demo_servers/notes_server.py"]
