@@ -1,3 +1,5 @@
+"""load and validate the upstream list from servers.yaml"""
+
 from __future__ import annotations
 
 from dataclasses import dataclass, field
