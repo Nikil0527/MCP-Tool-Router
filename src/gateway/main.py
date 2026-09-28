@@ -12,6 +12,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
 from . import __version__
+from .auth import StaticTokenVerifier, load_tokens, require_auth
 from .config import load_config
 from .upstreams import Upstream
 
@@ -66,4 +67,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="mcp-tool-router", version=__version__, lifespan=lifespan)
-app.mount("/mcp", handle_mcp)
+
+_verifier = StaticTokenVerifier(load_tokens())
+app.mount("/mcp", require_auth(handle_mcp, _verifier))
