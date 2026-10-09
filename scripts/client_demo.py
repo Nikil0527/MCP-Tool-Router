@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
+
 import anyio
+import httpx2
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 
 URL = "http://localhost:8000/mcp"
+TOKEN = os.environ.get("GATEWAY_TOKEN", "")
 
 
 def _render(result) -> str:
@@ -18,26 +22,28 @@ def _render(result) -> str:
 
 
 async def main() -> None:
-    async with streamable_http_client(URL) as (read, write):
-        async with ClientSession(read, write) as session:
-            await session.initialize()
+    headers = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
+    async with httpx2.AsyncClient(headers=headers) as http_client:
+        async with streamable_http_client(URL, http_client=http_client) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
 
-            tools = await session.list_tools()
-            print("tools:", [t.name for t in tools.tools])
+                tools = await session.list_tools()
+                print("tools:", [t.name for t in tools.tools])
 
-            listed = await session.call_tool("list_notes", {})
-            print("\nlist_notes ->")
-            print(_render(listed))
+                listed = await session.call_tool("list_notes", {})
+                print("\nlist_notes ->")
+                print(_render(listed))
 
-            got = await session.call_tool("get_note", {"id": 1})
-            print("\nget_note(1) ->")
-            print(_render(got))
+                got = await session.call_tool("get_note", {"id": 1})
+                print("\nget_note(1) ->")
+                print(_render(got))
 
-            added = await session.call_tool(
-                "add_note", {"title": "from client", "body": "hello via gateway"}
-            )
-            print("\nadd_note ->")
-            print(_render(added))
+                added = await session.call_tool(
+                    "add_note", {"title": "from client", "body": "hello via gateway"}
+                )
+                print("\nadd_note ->")
+                print(_render(added))
 
 
 if __name__ == "__main__":
