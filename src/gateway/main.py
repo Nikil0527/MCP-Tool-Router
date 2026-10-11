@@ -14,23 +14,22 @@ from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from . import __version__
 from .auth import StaticTokenVerifier, load_tokens, require_auth
 from .config import load_config
-from .upstreams import Upstream
+from .router import Router
 
-# the single upstream set during lifespan startup
-_upstream: Upstream | None = None
+_router: Router | None = None
 
 
 async def on_list_tools(ctx, params) -> types.ListToolsResult:
-    assert _upstream is not None, "gateway not started"
-    tools = await _upstream.list_tools()
+    assert _router is not None, "gateway not started"
+    tools = await _router.list_tools()
     return types.ListToolsResult(tools=tools)
 
 
 async def on_call_tool(
     ctx, params: types.CallToolRequestParams
 ) -> types.CallToolResult:
-    assert _upstream is not None, "gateway not started"
-    return await _upstream.call_tool(params.name, params.arguments)
+    assert _router is not None, "gateway not started"
+    return await _router.call_tool(params.name, params.arguments)
 
 
 mcp_server = Server(
@@ -49,21 +48,17 @@ async def handle_mcp(scope: Scope, receive: Receive, send: Send) -> None:
 
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _upstream
-    servers = load_config()
-    upstream = Upstream(servers[0])
+    global _router
+    router = Router(load_config())
     try:
-        await upstream.connect()
+        await router.connect()
     except Exception as exc:
-        # keep the failure legible without a raw traceback
-        raise RuntimeError(
-            f"failed to start upstream {servers[0].name!r}: {exc}"
-        ) from exc
-    _upstream = upstream
+        raise RuntimeError(f"failed to start upstreams: {exc}") from exc
+    _router = router
     async with session_manager.run():
         yield
-    await upstream.aclose()
-    _upstream = None
+    await router.aclose()
+    _router = None
 
 
 app = FastAPI(title="mcp-tool-router", version=__version__, lifespan=lifespan)
