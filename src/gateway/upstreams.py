@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-import os
 import sys
 from contextlib import AsyncExitStack
 
 from mcp import ClientSession, types
-from mcp.client.stdio import StdioServerParameters, stdio_client
+from mcp.client.stdio import (
+    StdioServerParameters,
+    get_default_environment,
+    stdio_client,
+)
 
 from .config import ServerConfig
 
@@ -35,7 +38,7 @@ class Upstream:
         params = StdioServerParameters(
             command=_resolve_command(self.config.command),
             args=self.config.args,
-            env={**os.environ, **self.config.env},
+            env={**get_default_environment(), **self.config.env},
         )
         read, write = await self._stack.enter_async_context(stdio_client(params))
         session = await self._stack.enter_async_context(ClientSession(read, write))
