@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import time
 
 from fastapi import FastAPI
 from starlette.types import Receive, Scope, Send
@@ -12,6 +13,7 @@ from mcp.server.lowlevel import Server
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 
 from . import __version__
+from .audit import caller, record
 from .auth import StaticTokenVerifier, load_tokens, require_auth
 from .config import load_config
 from .router import Router
@@ -29,7 +31,11 @@ async def on_call_tool(
     ctx, params: types.CallToolRequestParams
 ) -> types.CallToolResult:
     assert _router is not None, "gateway not started"
-    return await _router.call_tool(params.name, params.arguments)
+    who = caller()
+    start = time.perf_counter()
+    result = await _router.call_tool(params.name, params.arguments)
+    record(who, params.name, not result.is_error, (time.perf_counter() - start) * 1000)
+    return result
 
 
 mcp_server = Server(
