@@ -16,14 +16,17 @@ from . import __version__
 from .audit import caller, record
 from .auth import StaticTokenVerifier, load_tokens, require_auth
 from .config import load_config
+from .permissions import load_permissions
 from .router import Router
 
 _router: Router | None = None
+_perms = load_permissions()
 
 
 async def on_list_tools(ctx, params) -> types.ListToolsResult:
     assert _router is not None, "gateway not started"
-    tools = await _router.list_tools()
+    who = caller()
+    tools = [t for t in await _router.list_tools() if _perms.allowed(who, t.name)]
     return types.ListToolsResult(tools=tools)
 
 
@@ -32,6 +35,12 @@ async def on_call_tool(
 ) -> types.CallToolResult:
     assert _router is not None, "gateway not started"
     who = caller()
+    if not _perms.allowed(who, params.name):
+        record(who, params.name, False, 0.0)
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=f"not permitted: {params.name}")],
+            is_error=True,
+        )
     start = time.perf_counter()
     result = await _router.call_tool(params.name, params.arguments)
     record(who, params.name, not result.is_error, (time.perf_counter() - start) * 1000)
