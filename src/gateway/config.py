@@ -15,6 +15,7 @@ class ServerConfig:
     command: str
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
+    cache: dict[str, float] = field(default_factory=dict)
 
 
 def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
@@ -24,6 +25,8 @@ def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
     servers: list[ServerConfig] = []
     for entry in entries:
         name = entry["name"]
+        if any(s.name == name for s in servers):
+            raise ValueError(f"duplicate server name {name!r}")
         transport = entry.get("transport", "stdio")
         # only stdio is supported for now so reject anything else early
         if transport != "stdio":
@@ -37,6 +40,10 @@ def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
                 command=entry["command"],
                 args=list(entry.get("args", [])),
                 env=dict(entry.get("env", {})),
+                cache={
+                    tool: float(ttl)
+                    for tool, ttl in (entry.get("cache") or {}).items()
+                },
             )
         )
 

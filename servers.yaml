@@ -4,3 +4,5 @@ servers:
     transport: stdio
     command: python
     args: ["demo_servers/notes_server.py"]
+    cache:
+      get_note: 30
