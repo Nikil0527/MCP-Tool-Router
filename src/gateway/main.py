@@ -17,10 +17,18 @@ from .audit import caller, record
 from .auth import StaticTokenVerifier, load_tokens, require_auth
 from .config import load_config
 from .permissions import load_permissions
+from .ratelimit import load_rate_limiter
 from .router import Router
 
 _router: Router | None = None
 _perms = load_permissions()
+_limiter = load_rate_limiter()
+
+
+def _error(text: str) -> types.CallToolResult:
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=text)], is_error=True
+    )
 
 
 async def on_list_tools(ctx, params) -> types.ListToolsResult:
@@ -37,10 +45,10 @@ async def on_call_tool(
     who = caller()
     if not _perms.allowed(who, params.name):
         record(who, params.name, False, 0.0)
-        return types.CallToolResult(
-            content=[types.TextContent(type="text", text=f"not permitted: {params.name}")],
-            is_error=True,
-        )
+        return _error(f"not permitted: {params.name}")
+    if not _limiter.allow(who):
+        record(who, params.name, False, 0.0)
+        return _error("rate limit exceeded")
     start = time.perf_counter()
     result = await _router.call_tool(params.name, params.arguments)
     record(who, params.name, not result.is_error, (time.perf_counter() - start) * 1000)
