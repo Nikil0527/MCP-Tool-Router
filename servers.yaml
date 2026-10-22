@@ -6,3 +6,9 @@ servers:
     args: ["demo_servers/notes_server.py"]
     cache:
       get_note: 30
+
+  # - name: remote
+  #   transport: http
+  #   url: https://example.com/mcp
+  #   headers:
+  #     Authorization: Bearer ${REMOTE_TOKEN}

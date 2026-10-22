@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
+
+TRANSPORTS = ("stdio", "http")
 
 
 @dataclass
 class ServerConfig:
     name: str
     transport: str
-    command: str
+    command: str = ""
     args: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
+    url: str = ""
+    headers: dict[str, str] = field(default_factory=dict)
     cache: dict[str, float] = field(default_factory=dict)
+
+
+def _expand(values: dict | None) -> dict[str, str]:
+    # lets secrets stay in the environment as ${VAR} instead of in the file
+    return {k: os.path.expandvars(str(v)) for k, v in (values or {}).items()}
 
 
 def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
@@ -28,18 +38,21 @@ def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
         if any(s.name == name for s in servers):
             raise ValueError(f"duplicate server name {name!r}")
         transport = entry.get("transport", "stdio")
-        # only stdio is supported for now so reject anything else early
-        if transport != "stdio":
-            raise ValueError(
-                f"server {name!r}: transport {transport!r} is not supported yet"
-            )
+        if transport not in TRANSPORTS:
+            raise ValueError(f"server {name!r}: unknown transport {transport!r}")
+        if transport == "stdio" and not entry.get("command"):
+            raise ValueError(f"server {name!r}: stdio upstreams need a command")
+        if transport == "http" and not entry.get("url"):
+            raise ValueError(f"server {name!r}: http upstreams need a url")
         servers.append(
             ServerConfig(
                 name=name,
                 transport=transport,
-                command=entry["command"],
+                command=entry.get("command", ""),
                 args=list(entry.get("args", [])),
-                env=dict(entry.get("env", {})),
+                env=_expand(entry.get("env")),
+                url=entry.get("url", ""),
+                headers=_expand(entry.get("headers")),
                 cache={
                     tool: float(ttl)
                     for tool, ttl in (entry.get("cache") or {}).items()

@@ -1,4 +1,4 @@
-"""live mcp client connection to a single upstream over stdio"""
+"""live mcp client connection to a single upstream over stdio or http"""
 
 from __future__ import annotations
 
@@ -11,6 +11,8 @@ from mcp.client.stdio import (
     get_default_environment,
     stdio_client,
 )
+from mcp.client.streamable_http import streamable_http_client
+from mcp.shared._httpx_utils import create_mcp_http_client
 
 from .config import ServerConfig
 
@@ -35,15 +37,29 @@ class Upstream:
         return self.config.name
 
     async def connect(self) -> None:
+        if self.config.transport == "http":
+            read, write = await self._open_http()
+        else:
+            read, write = await self._open_stdio()
+        session = await self._stack.enter_async_context(ClientSession(read, write))
+        await session.initialize()
+        self.session = session
+
+    async def _open_stdio(self):
         params = StdioServerParameters(
             command=_resolve_command(self.config.command),
             args=self.config.args,
             env={**get_default_environment(), **self.config.env},
         )
-        read, write = await self._stack.enter_async_context(stdio_client(params))
-        session = await self._stack.enter_async_context(ClientSession(read, write))
-        await session.initialize()
-        self.session = session
+        return await self._stack.enter_async_context(stdio_client(params))
+
+    async def _open_http(self):
+        client = await self._stack.enter_async_context(
+            create_mcp_http_client(headers=self.config.headers)
+        )
+        return await self._stack.enter_async_context(
+            streamable_http_client(self.config.url, http_client=client)
+        )
 
     async def aclose(self) -> None:
         await self._stack.aclose()
