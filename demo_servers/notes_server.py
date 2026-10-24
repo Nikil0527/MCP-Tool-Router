@@ -54,8 +54,35 @@ TOOLS = [
 ]
 
 
+PROMPTS = [
+    types.Prompt(
+        name="summarize_note",
+        description="Ask for a short summary of one note.",
+        arguments=[types.PromptArgument(name="id", description="note id", required=True)],
+    ),
+]
+
+
 async def on_list_tools(ctx, params) -> types.ListToolsResult:
     return types.ListToolsResult(tools=TOOLS)
+
+
+async def on_list_prompts(ctx, params) -> types.ListPromptsResult:
+    return types.ListPromptsResult(prompts=PROMPTS)
+
+
+async def on_get_prompt(ctx, params: types.GetPromptRequestParams) -> types.GetPromptResult:
+    if params.name != "summarize_note":
+        raise ValueError(f"unknown prompt {params.name!r}")
+    note = NOTES.get(int((params.arguments or {}).get("id", 0)))
+    if note is None:
+        raise ValueError("no such note")
+    text = f"Summarize this note in one sentence.\n\n{note['title']}\n\n{note['body']}"
+    return types.GetPromptResult(
+        messages=[
+            types.PromptMessage(role="user", content=types.TextContent(type="text", text=text))
+        ]
+    )
 
 
 async def on_call_tool(ctx, params: types.CallToolRequestParams) -> types.CallToolResult:
@@ -88,6 +115,8 @@ def build_server() -> Server:
         version="0.1.0",
         on_list_tools=on_list_tools,
         on_call_tool=on_call_tool,
+        on_list_prompts=on_list_prompts,
+        on_get_prompt=on_get_prompt,
     )
 
 
