@@ -77,3 +77,14 @@ class Upstream:
     ) -> types.CallToolResult:
         assert self.session is not None, "upstream not connected"
         return await self.session.call_tool(name, arguments)
+
+    async def list_prompts(self) -> list[types.Prompt]:
+        assert self.session is not None, "upstream not connected"
+        result = await self.session.list_prompts()
+        return result.prompts
+
+    async def get_prompt(
+        self, name: str, arguments: dict[str, str] | None
+    ) -> types.GetPromptResult:
+        assert self.session is not None, "upstream not connected"
+        return await self.session.get_prompt(name, arguments)

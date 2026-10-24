@@ -55,11 +55,25 @@ async def on_call_tool(
     return result
 
 
+async def on_list_prompts(ctx, params) -> types.ListPromptsResult:
+    assert _router is not None, "gateway not started"
+    return types.ListPromptsResult(prompts=await _router.list_prompts())
+
+
+async def on_get_prompt(
+    ctx, params: types.GetPromptRequestParams
+) -> types.GetPromptResult:
+    assert _router is not None, "gateway not started"
+    return await _router.get_prompt(params.name, params.arguments)
+
+
 mcp_server = Server(
     name="mcp-tool-router",
     version=__version__,
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
+    on_list_prompts=on_list_prompts,
+    on_get_prompt=on_get_prompt,
 )
 
 session_manager = StreamableHTTPSessionManager(app=mcp_server, json_response=True)

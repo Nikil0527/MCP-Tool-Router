@@ -15,12 +15,25 @@ from .upstreams import Upstream
 log = logging.getLogger("gateway")
 
 
+def _expose(found):
+    counts = Counter(item.name for _, item in found)
+    items, routes = [], {}
+    for up, item in found:
+        # only prefix when the same name comes from more than one upstream
+        name = item.name if counts[item.name] == 1 else f"{up.name}__{item.name}"
+        routes[name] = (up, item.name)
+        items.append(item.model_copy(update={"name": name}))
+    return items, routes
+
+
 class Router:
     def __init__(self, configs: list[ServerConfig]) -> None:
         self._upstreams = [Upstream(c) for c in configs]
         self._live: list[Upstream] = []
         self._tools: list[types.Tool] = []
         self._routes: dict[str, tuple[Upstream, str]] = {}
+        self._prompts: list[types.Prompt] = []
+        self._prompt_routes: dict[str, tuple[Upstream, str]] = {}
         self._cache = TTLCache()
 
     async def connect(self) -> None:
@@ -46,22 +59,30 @@ class Router:
         self._live = []
 
     async def _index(self) -> None:
-        found: list[tuple[Upstream, types.Tool]] = []
+        tools, prompts = [], []
         for up in self._live:
             for tool in await up.list_tools():
-                found.append((up, tool))
-
-        counts = Counter(tool.name for _, tool in found)
-        self._tools = []
-        self._routes = {}
-        for up, tool in found:
-            # only prefix when the same name comes from more than one upstream
-            name = tool.name if counts[tool.name] == 1 else f"{up.name}__{tool.name}"
-            self._routes[name] = (up, tool.name)
-            self._tools.append(tool.model_copy(update={"name": name}))
+                tools.append((up, tool))
+            if up.capabilities and up.capabilities.prompts:
+                for prompt in await up.list_prompts():
+                    prompts.append((up, prompt))
+        self._tools, self._routes = _expose(tools)
+        self._prompts, self._prompt_routes = _expose(prompts)
 
     async def list_tools(self) -> list[types.Tool]:
         return self._tools
+
+    async def list_prompts(self) -> list[types.Prompt]:
+        return self._prompts
+
+    async def get_prompt(
+        self, name: str, arguments: dict[str, str] | None
+    ) -> types.GetPromptResult:
+        route = self._prompt_routes.get(name)
+        if route is None:
+            raise ValueError(f"unknown prompt {name!r}")
+        up, original = route
+        return await up.get_prompt(original, arguments)
 
     async def call_tool(
         self, name: str, arguments: dict | None
