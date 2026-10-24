@@ -30,6 +30,7 @@ class Upstream:
     def __init__(self, config: ServerConfig) -> None:
         self.config = config
         self.session: ClientSession | None = None
+        self.capabilities: types.ServerCapabilities | None = None
         self._stack = AsyncExitStack()
 
     @property
@@ -42,7 +43,8 @@ class Upstream:
         else:
             read, write = await self._open_stdio()
         session = await self._stack.enter_async_context(ClientSession(read, write))
-        await session.initialize()
+        init = await session.initialize()
+        self.capabilities = init.capabilities
         self.session = session
 
     async def _open_stdio(self):
