@@ -78,6 +78,15 @@ class Upstream:
         assert self.session is not None, "upstream not connected"
         return await self.session.call_tool(name, arguments)
 
+    async def list_resources(self) -> list[types.Resource]:
+        assert self.session is not None, "upstream not connected"
+        result = await self.session.list_resources()
+        return result.resources
+
+    async def read_resource(self, uri: str) -> types.ReadResourceResult:
+        assert self.session is not None, "upstream not connected"
+        return await self.session.read_resource(uri)
+
     async def list_prompts(self) -> list[types.Prompt]:
         assert self.session is not None, "upstream not connected"
         result = await self.session.list_prompts()

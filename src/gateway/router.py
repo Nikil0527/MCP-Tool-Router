@@ -34,6 +34,7 @@ class Router:
         self._routes: dict[str, tuple[Upstream, str]] = {}
         self._prompts: list[types.Prompt] = []
         self._prompt_routes: dict[str, tuple[Upstream, str]] = {}
+        self._resource_routes: dict[str, Upstream] = {}
         self._cache = TTLCache()
 
     async def connect(self) -> None:
@@ -83,6 +84,32 @@ class Router:
             raise ValueError(f"unknown prompt {name!r}")
         up, original = route
         return await up.get_prompt(original, arguments)
+
+    async def list_resources(self) -> list[types.Resource]:
+        resources = []
+        routes: dict[str, Upstream] = {}
+        for up in self._live:
+            if not (up.capabilities and up.capabilities.resources):
+                continue
+            for res in await up.list_resources():
+                uri = str(res.uri)
+                if uri in routes:
+                    log.warning("resource %s from %r hidden by %r", uri, up.name, routes[uri].name)
+                    continue
+                routes[uri] = up
+                resources.append(res)
+        self._resource_routes = routes
+        return resources
+
+    async def read_resource(self, uri: str) -> types.ReadResourceResult:
+        up = self._resource_routes.get(uri)
+        if up is None:
+            # resources can appear after startup, so refresh before giving up
+            await self.list_resources()
+            up = self._resource_routes.get(uri)
+        if up is None:
+            raise ValueError(f"unknown resource {uri!r}")
+        return await up.read_resource(uri)
 
     async def call_tool(
         self, name: str, arguments: dict | None

@@ -55,6 +55,18 @@ async def on_call_tool(
     return result
 
 
+async def on_list_resources(ctx, params) -> types.ListResourcesResult:
+    assert _router is not None, "gateway not started"
+    return types.ListResourcesResult(resources=await _router.list_resources())
+
+
+async def on_read_resource(
+    ctx, params: types.ReadResourceRequestParams
+) -> types.ReadResourceResult:
+    assert _router is not None, "gateway not started"
+    return await _router.read_resource(str(params.uri))
+
+
 async def on_list_prompts(ctx, params) -> types.ListPromptsResult:
     assert _router is not None, "gateway not started"
     return types.ListPromptsResult(prompts=await _router.list_prompts())
@@ -72,6 +84,8 @@ mcp_server = Server(
     version=__version__,
     on_list_tools=on_list_tools,
     on_call_tool=on_call_tool,
+    on_list_resources=on_list_resources,
+    on_read_resource=on_read_resource,
     on_list_prompts=on_list_prompts,
     on_get_prompt=on_get_prompt,
 )
