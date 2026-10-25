@@ -67,6 +67,29 @@ async def on_list_tools(ctx, params) -> types.ListToolsResult:
     return types.ListToolsResult(tools=TOOLS)
 
 
+async def on_list_resources(ctx, params) -> types.ListResourcesResult:
+    return types.ListResourcesResult(
+        resources=[
+            types.Resource(name=n["title"], uri=f"note://{nid}", mime_type="text/plain")
+            for nid, n in sorted(NOTES.items())
+        ]
+    )
+
+
+async def on_read_resource(
+    ctx, params: types.ReadResourceRequestParams
+) -> types.ReadResourceResult:
+    uri = str(params.uri)
+    note = NOTES.get(int(uri.removeprefix("note://"))) if uri.startswith("note://") else None
+    if note is None:
+        raise ValueError(f"no resource {uri!r}")
+    return types.ReadResourceResult(
+        contents=[
+            types.TextResourceContents(uri=uri, mime_type="text/plain", text=note["body"])
+        ]
+    )
+
+
 async def on_list_prompts(ctx, params) -> types.ListPromptsResult:
     return types.ListPromptsResult(prompts=PROMPTS)
 
@@ -115,6 +138,8 @@ def build_server() -> Server:
         version="0.1.0",
         on_list_tools=on_list_tools,
         on_call_tool=on_call_tool,
+        on_list_resources=on_list_resources,
+        on_read_resource=on_read_resource,
         on_list_prompts=on_list_prompts,
         on_get_prompt=on_get_prompt,
     )
