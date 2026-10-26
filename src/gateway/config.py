@@ -21,6 +21,7 @@ class ServerConfig:
     url: str = ""
     headers: dict[str, str] = field(default_factory=dict)
     cache: dict[str, float] = field(default_factory=dict)
+    timeout: float = 30.0
 
 
 def _expand(values: dict | None) -> dict[str, str]:
@@ -57,6 +58,7 @@ def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
                     tool: float(ttl)
                     for tool, ttl in (entry.get("cache") or {}).items()
                 },
+                timeout=float(entry.get("timeout", 30)),
             )
         )
 

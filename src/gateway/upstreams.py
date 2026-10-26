@@ -76,7 +76,9 @@ class Upstream:
         self, name: str, arguments: dict | None
     ) -> types.CallToolResult:
         assert self.session is not None, "upstream not connected"
-        return await self.session.call_tool(name, arguments)
+        return await self.session.call_tool(
+            name, arguments, read_timeout_seconds=self.config.timeout
+        )
 
     async def list_resources(self) -> list[types.Resource]:
         assert self.session is not None, "upstream not connected"

@@ -7,12 +7,20 @@ import logging
 from collections import Counter
 
 from mcp import types
+from mcp.shared.exceptions import MCPError
+from mcp.types import REQUEST_TIMEOUT
 
 from .cache import TTLCache
 from .config import ServerConfig
 from .upstreams import Upstream
 
 log = logging.getLogger("gateway")
+
+
+def _error(text: str) -> types.CallToolResult:
+    return types.CallToolResult(
+        content=[types.TextContent(type="text", text=text)], is_error=True
+    )
 
 
 def _expose(found):
@@ -116,21 +124,24 @@ class Router:
     ) -> types.CallToolResult:
         route = self._routes.get(name)
         if route is None:
-            return types.CallToolResult(
-                content=[types.TextContent(type="text", text=f"unknown tool {name!r}")],
-                is_error=True,
-            )
+            return _error(f"unknown tool {name!r}")
         up, original = route
 
         ttl = up.config.cache.get(original)
-        if not ttl:
-            return await up.call_tool(original, arguments)
-
         key = (up.name, original, json.dumps(arguments or {}, sort_keys=True, default=str))
-        cached = self._cache.get(key)
-        if cached is not None:
-            return cached
-        result = await up.call_tool(original, arguments)
-        if not result.is_error:
+        if ttl:
+            cached = self._cache.get(key)
+            if cached is not None:
+                return cached
+
+        try:
+            result = await up.call_tool(original, arguments)
+        except MCPError as exc:
+            if exc.code != REQUEST_TIMEOUT:
+                raise
+            log.warning("upstream %r timed out on %s", up.name, original)
+            return _error(f"upstream {up.name!r} timed out")
+
+        if ttl and not result.is_error:
             self._cache.set(key, result, ttl)
         return result
