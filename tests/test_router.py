@@ -55,6 +55,41 @@ class RouterTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(miss.is_error)
             self.assertIsNot(miss, await r.call_tool("get_note", {"id": 99}))
 
+    async def test_prompts(self):
+        async with running(notes("notes")) as r:
+            self.assertEqual([p.name for p in await r.list_prompts()], ["summarize_note"])
+            result = await r.get_prompt("summarize_note", {"id": "2"})
+            self.assertIn("wire the gateway", result.messages[0].content.text)
+            with self.assertRaises(ValueError):
+                await r.get_prompt("nope", None)
+
+    async def test_prompt_collisions_are_prefixed(self):
+        async with running(notes("a"), notes("b")) as r:
+            names = {p.name for p in await r.list_prompts()}
+            self.assertEqual(names, {"a__summarize_note", "b__summarize_note"})
+
+    async def test_resources(self):
+        async with running(notes("notes")) as r:
+            uris = [str(res.uri) for res in await r.list_resources()]
+            self.assertEqual(uris, ["note://1", "note://2"])
+            result = await r.read_resource("note://1")
+            self.assertIn("lives on the notes upstream", result.contents[0].text)
+            with self.assertRaises(ValueError):
+                await r.read_resource("note://99")
+
+    async def test_new_resource_found_without_relisting(self):
+        async with running(notes("notes")) as r:
+            await r.list_resources()
+            await r.call_tool("add_note", {"title": "later", "body": "added after"})
+            result = await r.read_resource("note://3")
+            self.assertEqual(result.contents[0].text, "added after")
+
+    async def test_duplicate_resource_uris(self):
+        async with running(notes("a"), notes("b")) as r:
+            with self.assertLogs("gateway", "WARNING"):
+                uris = [str(res.uri) for res in await r.list_resources()]
+            self.assertEqual(uris, ["note://1", "note://2"])
+
     async def test_skips_broken_upstream(self):
         broken = ServerConfig(name="bad", transport="stdio", command="no-such-binary-xyz")
         with self.assertLogs("gateway", "WARNING"):
