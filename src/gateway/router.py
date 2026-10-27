@@ -8,7 +8,7 @@ from collections import Counter
 
 from mcp import types
 from mcp.shared.exceptions import MCPError
-from mcp.types import REQUEST_TIMEOUT
+from mcp.types import CONNECTION_CLOSED, REQUEST_TIMEOUT
 
 from .cache import TTLCache
 from .config import ServerConfig
@@ -62,6 +62,12 @@ class Router:
             await self.aclose()
             raise
 
+    def _lost(self, up: Upstream) -> types.CallToolResult:
+        if up.alive:
+            log.error("lost connection to upstream %r", up.name)
+            up.alive = False
+        return _error(f"upstream {up.name!r} is unavailable")
+
     async def aclose(self) -> None:
         for up in reversed(self._upstreams):
             await up.aclose()
@@ -97,9 +103,16 @@ class Router:
         resources = []
         routes: dict[str, Upstream] = {}
         for up in self._live:
-            if not (up.capabilities and up.capabilities.resources):
+            if not up.alive or not (up.capabilities and up.capabilities.resources):
                 continue
-            for res in await up.list_resources():
+            try:
+                found = await up.list_resources()
+            except MCPError as exc:
+                if exc.code != CONNECTION_CLOSED:
+                    raise
+                self._lost(up)
+                continue
+            for res in found:
                 uri = str(res.uri)
                 if uri in routes:
                     log.warning("resource %s from %r hidden by %r", uri, up.name, routes[uri].name)
@@ -134,9 +147,13 @@ class Router:
             if cached is not None:
                 return cached
 
+        if not up.alive:
+            return _error(f"upstream {up.name!r} is unavailable")
         try:
             result = await up.call_tool(original, arguments)
         except MCPError as exc:
+            if exc.code == CONNECTION_CLOSED:
+                return self._lost(up)
             if exc.code != REQUEST_TIMEOUT:
                 raise
             log.warning("upstream %r timed out on %s", up.name, original)

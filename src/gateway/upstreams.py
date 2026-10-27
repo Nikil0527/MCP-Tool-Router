@@ -31,6 +31,7 @@ class Upstream:
         self.config = config
         self.session: ClientSession | None = None
         self.capabilities: types.ServerCapabilities | None = None
+        self.alive = False
         self._stack = AsyncExitStack()
 
     @property
@@ -46,6 +47,7 @@ class Upstream:
         init = await session.initialize()
         self.capabilities = init.capabilities
         self.session = session
+        self.alive = True
 
     async def _open_stdio(self):
         params = StdioServerParameters(
@@ -66,6 +68,7 @@ class Upstream:
     async def aclose(self) -> None:
         await self._stack.aclose()
         self.session = None
+        self.alive = False
 
     async def list_tools(self) -> list[types.Tool]:
         assert self.session is not None, "upstream not connected"
