@@ -114,5 +114,12 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="mcp-tool-router", version=__version__, lifespan=lifespan)
 
+
+@app.get("/health")
+async def health():
+    ups = _router.status() if _router else {}
+    ok = bool(ups) and all(ups.values())
+    return {"status": "ok" if ok else "degraded", "upstreams": ups}
+
 _verifier = StaticTokenVerifier(load_tokens())
 app.mount("/mcp", require_auth(handle_mcp, _verifier))

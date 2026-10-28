@@ -68,6 +68,9 @@ class Router:
             up.alive = False
         return _error(f"upstream {up.name!r} is unavailable")
 
+    def status(self) -> dict[str, bool]:
+        return {up.name: up.alive for up in self._upstreams}
+
     async def aclose(self) -> None:
         for up in reversed(self._upstreams):
             await up.aclose()
