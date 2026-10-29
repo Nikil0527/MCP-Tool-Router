@@ -23,7 +23,7 @@ def _render(result) -> str:
 
 async def main() -> None:
     headers = {"Authorization": f"Bearer {TOKEN}"} if TOKEN else {}
-    async with httpx2.AsyncClient(headers=headers, follow_redirects=True) as http_client:
+    async with httpx2.AsyncClient(headers=headers) as http_client:
         async with streamable_http_client(URL, http_client=http_client) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()

@@ -122,4 +122,5 @@ async def health():
     return {"status": "ok" if ok else "degraded", "upstreams": ups}
 
 _verifier = StaticTokenVerifier(load_tokens())
-app.mount("/mcp", require_auth(handle_mcp, _verifier))
+# a route instead of a mount so /mcp doesn't redirect to /mcp/
+app.add_route("/mcp", require_auth(handle_mcp, _verifier), include_in_schema=False)
