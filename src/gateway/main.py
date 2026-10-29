@@ -69,13 +69,17 @@ async def on_read_resource(
 
 async def on_list_prompts(ctx, params) -> types.ListPromptsResult:
     assert _router is not None, "gateway not started"
-    return types.ListPromptsResult(prompts=await _router.list_prompts())
+    who = caller()
+    prompts = [p for p in await _router.list_prompts() if _perms.allowed(who, p.name)]
+    return types.ListPromptsResult(prompts=prompts)
 
 
 async def on_get_prompt(
     ctx, params: types.GetPromptRequestParams
 ) -> types.GetPromptResult:
     assert _router is not None, "gateway not started"
+    if not _perms.allowed(caller(), params.name):
+        raise ValueError(f"not permitted: {params.name}")
     return await _router.get_prompt(params.name, params.arguments)
 
 

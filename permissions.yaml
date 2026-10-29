@@ -1,6 +1,7 @@
-# per-caller tool permissions; "*" means all tools
+# per-caller tool and prompt permissions; "*" means everything
 default: "*"
 callers:
   reader:
     - list_notes
     - get_note
+    - summarize_note
