@@ -7,6 +7,12 @@ servers:
     cache:
       get_note: 30
 
+  - name: calc
+    transport: stdio
+    command: python
+    args: ["demo_servers/calc_server.py"]
+    timeout: 10
+
   # - name: remote
   #   transport: http
   #   url: https://example.com/mcp
