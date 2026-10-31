@@ -60,6 +60,20 @@ class LoadConfigTests(unittest.TestCase):
             }]))
         self.assertEqual(s.headers["Authorization"], "Bearer abc")
 
+    def test_unset_env_var(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValueError):
+                load_config(write([{
+                    "name": "r",
+                    "transport": "http",
+                    "url": "http://h/mcp",
+                    "headers": {"Authorization": "Bearer ${REMOTE_TOKEN}"},
+                }]))
+
+    def test_bad_timeout(self):
+        with self.assertRaises(ValueError):
+            load_config(write([{"name": "x", "command": "a", "timeout": 0}]))
+
     def test_cache_ttls(self):
         (s,) = load_config(write([{"name": "x", "command": "a", "cache": {"get_note": 30}}]))
         self.assertEqual(s.cache, {"get_note": 30.0})

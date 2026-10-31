@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -26,7 +27,14 @@ class ServerConfig:
 
 def _expand(values: dict | None) -> dict[str, str]:
     # lets secrets stay in the environment as ${VAR} instead of in the file
-    return {k: os.path.expandvars(str(v)) for k, v in (values or {}).items()}
+    out = {}
+    for k, v in (values or {}).items():
+        expanded = os.path.expandvars(str(v))
+        missing = re.search(r"\$\{(\w+)\}", expanded)
+        if missing:
+            raise ValueError(f"{k}: environment variable {missing.group(1)} is not set")
+        out[k] = expanded
+    return out
 
 
 def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
@@ -45,6 +53,9 @@ def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
             raise ValueError(f"server {name!r}: stdio upstreams need a command")
         if transport == "http" and not entry.get("url"):
             raise ValueError(f"server {name!r}: http upstreams need a url")
+        timeout = float(entry.get("timeout", 30))
+        if timeout <= 0:
+            raise ValueError(f"server {name!r}: timeout must be positive")
         servers.append(
             ServerConfig(
                 name=name,
@@ -58,7 +69,7 @@ def load_config(path: str | Path = "servers.yaml") -> list[ServerConfig]:
                     tool: float(ttl)
                     for tool, ttl in (entry.get("cache") or {}).items()
                 },
-                timeout=float(entry.get("timeout", 30)),
+                timeout=timeout,
             )
         )
 
