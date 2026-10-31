@@ -9,13 +9,15 @@ Work in progress, adding features and cleaning things up as I go
 ## What it does
 
 - Connects to any number of upstream MCP servers over stdio or HTTP
-- Exposes all of their tools through one endpoint and only prefixes names when two servers share a tool name
+- Exposes all of their tools, prompts and resources through one endpoint and only prefixes names when two servers share one
 - Requires a bearer token on every request
-- Per caller tool permissions
+- Per caller permissions for tools and prompts
 - Per caller rate limiting
 - Caches results for tools marked as cacheable
 - Audit log of every tool call
-- Keeps running if one upstream fails to start
+- Timeouts on upstream calls
+- Keeps running if an upstream fails to start or dies later
+- Health check at /health
 
 ## Tech Stack
 
@@ -35,8 +37,8 @@ GATEWAY_TOKEN=secret python scripts/client_demo.py
 
 - GATEWAY_TOKENS sets the allowed tokens as name:token pairs
 - GATEWAY_RATE_LIMIT sets calls per minute per caller, default is 60
-- servers.yaml lists the upstream servers
-- permissions.yaml sets which callers can use which tools
+- servers.yaml lists the upstream servers, there are two demo ones in demo_servers
+- permissions.yaml sets which callers can use which tools and prompts
 
 ## Tests
 
