@@ -64,6 +64,8 @@ async def on_read_resource(
     ctx, params: types.ReadResourceRequestParams
 ) -> types.ReadResourceResult:
     assert _router is not None, "gateway not started"
+    if not _limiter.allow(caller()):
+        raise ValueError("rate limit exceeded")
     return await _router.read_resource(str(params.uri))
 
 
@@ -78,8 +80,11 @@ async def on_get_prompt(
     ctx, params: types.GetPromptRequestParams
 ) -> types.GetPromptResult:
     assert _router is not None, "gateway not started"
-    if not _perms.allowed(caller(), params.name):
+    who = caller()
+    if not _perms.allowed(who, params.name):
         raise ValueError(f"not permitted: {params.name}")
+    if not _limiter.allow(who):
+        raise ValueError("rate limit exceeded")
     return await _router.get_prompt(params.name, params.arguments)
 
 

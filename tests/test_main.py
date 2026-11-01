@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 import gateway.main as m
 from gateway.permissions import Permissions
+from gateway.ratelimit import RateLimiter
 
 
 class AppTests(unittest.TestCase):
@@ -55,6 +56,16 @@ class AppTests(unittest.TestCase):
             with mock.patch.object(m, "caller", return_value="anyone"):
                 listed = self.call(m.on_list_prompts, None, None)
                 self.assertEqual([p.name for p in listed.prompts], ["summarize_note"])
+
+    def test_prompts_and_resources_are_rate_limited(self):
+        with mock.patch.object(m, "_limiter", RateLimiter(rate=0.001, burst=1)):
+            with mock.patch.object(m, "caller", return_value="busy"):
+                params = SimpleNamespace(name="summarize_note", arguments={"id": "1"})
+                self.call(m.on_get_prompt, None, params)
+                with self.assertRaises(ValueError):
+                    self.call(m.on_get_prompt, None, params)
+                with self.assertRaises(ValueError):
+                    self.call(m.on_read_resource, None, SimpleNamespace(uri="note://1"))
 
 
 if __name__ == "__main__":
