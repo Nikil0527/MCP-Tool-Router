@@ -1,4 +1,4 @@
-"""small mcp client that lists and calls the gateway tools over http"""
+"""small mcp client that tries out the gateway over http"""
 
 from __future__ import annotations
 
@@ -44,6 +44,15 @@ async def main() -> None:
                 )
                 print("\nadd_note ->")
                 print(_render(added))
+
+                total = await session.call_tool("add", {"a": 2, "b": 40})
+                print("\nadd(2, 40) ->", _render(total))
+
+                prompts = await session.list_prompts()
+                print("\nprompts:", [p.name for p in prompts.prompts])
+                if prompts.prompts:
+                    got = await session.get_prompt("summarize_note", {"id": "1"})
+                    print(got.messages[0].content.text)
 
 
 if __name__ == "__main__":
