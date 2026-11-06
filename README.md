@@ -37,6 +37,7 @@ GATEWAY_TOKEN=secret python scripts/client_demo.py
 
 - GATEWAY_TOKENS sets the allowed tokens as name:token pairs
 - GATEWAY_RATE_LIMIT sets calls per minute per caller, default is 60
+- GATEWAY_AUDIT_LOG writes the audit log to a file as well as stdout
 - servers.yaml lists the upstream servers, there are two demo ones in demo_servers
 - permissions.yaml sets which callers can use which tools and prompts
 

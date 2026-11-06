@@ -44,10 +44,10 @@ async def on_call_tool(
     assert _router is not None, "gateway not started"
     who = caller()
     if not _perms.allowed(who, params.name):
-        record(who, params.name, False, 0.0)
+        record(who, params.name, False, 0.0, "denied")
         return _error(f"not permitted: {params.name}")
     if not _limiter.allow(who):
-        record(who, params.name, False, 0.0)
+        record(who, params.name, False, 0.0, "rate_limited")
         return _error("rate limit exceeded")
     start = time.perf_counter()
     result = await _router.call_tool(params.name, params.arguments)
