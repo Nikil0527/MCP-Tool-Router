@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from contextlib import AsyncExitStack
+
+import anyio
+from anyio.abc import TaskGroup
 
 from mcp import ClientSession, types
 from mcp.client.stdio import (
@@ -15,6 +19,8 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp.shared._httpx_utils import create_mcp_http_client
 
 from .config import ServerConfig
+
+log = logging.getLogger("gateway")
 
 
 def _resolve_command(command: str) -> str:
@@ -32,43 +38,60 @@ class Upstream:
         self.session: ClientSession | None = None
         self.capabilities: types.ServerCapabilities | None = None
         self.alive = False
-        self._stack = AsyncExitStack()
+        self._stop = anyio.Event()
+        self._done: anyio.Event | None = None
 
     @property
     def name(self) -> str:
         return self.config.name
 
-    async def connect(self) -> None:
+    async def start(self, tg: TaskGroup) -> None:
+        # own task since anyio ties cancel scopes to the task that opened them
+        await tg.start(self._run)
+
+    async def _run(self, *, task_status=anyio.TASK_STATUS_IGNORED) -> None:
+        self._done = anyio.Event()
+        started = False
+        try:
+            async with AsyncExitStack() as stack:
+                await self._open(stack)
+                task_status.started()
+                started = True
+                await self._stop.wait()
+        except Exception:
+            if not started:
+                raise
+            log.exception("upstream %r closed with an error", self.name)
+        finally:
+            self.session = None
+            self.alive = False
+            self._done.set()
+
+    async def _open(self, stack: AsyncExitStack) -> None:
         if self.config.transport == "http":
-            read, write = await self._open_http()
+            client = await stack.enter_async_context(
+                create_mcp_http_client(headers=self.config.headers)
+            )
+            read, write = await stack.enter_async_context(
+                streamable_http_client(self.config.url, http_client=client)
+            )
         else:
-            read, write = await self._open_stdio()
-        session = await self._stack.enter_async_context(ClientSession(read, write))
+            params = StdioServerParameters(
+                command=_resolve_command(self.config.command),
+                args=self.config.args,
+                env={**get_default_environment(), **self.config.env},
+            )
+            read, write = await stack.enter_async_context(stdio_client(params))
+        session = await stack.enter_async_context(ClientSession(read, write))
         init = await session.initialize()
         self.capabilities = init.capabilities
         self.session = session
         self.alive = True
 
-    async def _open_stdio(self):
-        params = StdioServerParameters(
-            command=_resolve_command(self.config.command),
-            args=self.config.args,
-            env={**get_default_environment(), **self.config.env},
-        )
-        return await self._stack.enter_async_context(stdio_client(params))
-
-    async def _open_http(self):
-        client = await self._stack.enter_async_context(
-            create_mcp_http_client(headers=self.config.headers)
-        )
-        return await self._stack.enter_async_context(
-            streamable_http_client(self.config.url, http_client=client)
-        )
-
     async def aclose(self) -> None:
-        await self._stack.aclose()
-        self.session = None
-        self.alive = False
+        self._stop.set()
+        if self._done is not None:
+            await self._done.wait()
 
     async def list_tools(self) -> list[types.Tool]:
         assert self.session is not None, "upstream not connected"

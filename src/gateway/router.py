@@ -5,7 +5,9 @@ from __future__ import annotations
 import json
 import logging
 from collections import Counter
+from contextlib import AsyncExitStack
 
+import anyio
 from mcp import types
 from mcp.shared.exceptions import MCPError
 from mcp.types import CONNECTION_CLOSED, REQUEST_TIMEOUT
@@ -44,21 +46,23 @@ class Router:
         self._prompt_routes: dict[str, tuple[Upstream, str]] = {}
         self._resource_routes: dict[str, Upstream] = {}
         self._cache = TTLCache()
+        self._stack: AsyncExitStack | None = None
 
     async def connect(self) -> None:
+        self._stack = AsyncExitStack()
+        tg = await self._stack.enter_async_context(anyio.create_task_group())
         for up in self._upstreams:
             try:
-                await up.connect()
+                await up.start(tg)
             except Exception as exc:
                 log.warning("skipping upstream %r: %s", up.name, exc)
-                await up.aclose()
                 continue
             self._live.append(up)
-        if not self._live:
-            raise RuntimeError("no upstreams could be started")
         try:
+            if not self._live:
+                raise RuntimeError("no upstreams could be started")
             await self._index()
-        except Exception:
+        except BaseException:
             await self.aclose()
             raise
 
@@ -75,6 +79,9 @@ class Router:
         for up in reversed(self._upstreams):
             await up.aclose()
         self._live = []
+        if self._stack is not None:
+            await self._stack.aclose()
+            self._stack = None
 
     async def _index(self) -> None:
         tools, prompts = [], []
