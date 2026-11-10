@@ -45,6 +45,8 @@ class Router:
         self._prompts: list[types.Prompt] = []
         self._prompt_routes: dict[str, tuple[Upstream, str]] = {}
         self._resource_routes: dict[str, Upstream] = {}
+        self._found_tools: list[tuple[Upstream, types.Tool]] = []
+        self._found_prompts: list[tuple[Upstream, types.Prompt]] = []
         self._cache = TTLCache()
         self._stack: AsyncExitStack | None = None
 
@@ -57,6 +59,7 @@ class Router:
             except Exception as exc:
                 log.warning("skipping upstream %r: %s", up.name, exc)
                 continue
+            up.on_reconnect = self._index
             self._live.append(up)
         try:
             if not self._live:
@@ -69,7 +72,7 @@ class Router:
     def _lost(self, up: Upstream) -> types.CallToolResult:
         if up.alive:
             log.error("lost connection to upstream %r", up.name)
-            up.alive = False
+            up.mark_lost()
         return _error(f"upstream {up.name!r} is unavailable")
 
     def status(self) -> dict[str, bool]:
@@ -86,11 +89,17 @@ class Router:
     async def _index(self) -> None:
         tools, prompts = [], []
         for up in self._live:
+            if not up.alive:
+                # keep its old entries so calls get "unavailable" instead of "unknown"
+                tools += [(u, t) for u, t in self._found_tools if u is up]
+                prompts += [(u, p) for u, p in self._found_prompts if u is up]
+                continue
             for tool in await up.list_tools():
                 tools.append((up, tool))
             if up.capabilities and up.capabilities.prompts:
                 for prompt in await up.list_prompts():
                     prompts.append((up, prompt))
+        self._found_tools, self._found_prompts = tools, prompts
         self._tools, self._routes = _expose(tools)
         self._prompts, self._prompt_routes = _expose(prompts)
 

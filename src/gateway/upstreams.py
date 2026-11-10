@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack
 
 import anyio
@@ -33,12 +34,17 @@ def _resolve_command(command: str) -> str:
 class Upstream:
     """one upstream mcp server and its client session"""
 
+    ping_interval = 15.0
+    max_backoff = 30.0
+
     def __init__(self, config: ServerConfig) -> None:
         self.config = config
         self.session: ClientSession | None = None
         self.capabilities: types.ServerCapabilities | None = None
         self.alive = False
+        self.on_reconnect: Callable[[], Awaitable[None]] | None = None
         self._stop = anyio.Event()
+        self._wake = anyio.Event()
         self._done: anyio.Event | None = None
 
     @property
@@ -49,23 +55,66 @@ class Upstream:
         # own task since anyio ties cancel scopes to the task that opened them
         await tg.start(self._run)
 
+    def mark_lost(self) -> None:
+        self.alive = False
+        self._wake.set()
+
     async def _run(self, *, task_status=anyio.TASK_STATUS_IGNORED) -> None:
         self._done = anyio.Event()
         started = False
+        delay = 1.0
         try:
-            async with AsyncExitStack() as stack:
-                await self._open(stack)
-                task_status.started()
-                started = True
-                await self._stop.wait()
-        except Exception:
-            if not started:
-                raise
-            log.exception("upstream %r closed with an error", self.name)
+            while not self._stop.is_set():
+                try:
+                    async with AsyncExitStack() as stack:
+                        await self._open(stack)
+                        if started:
+                            log.info("reconnected to upstream %r", self.name)
+                            await self._reconnected()
+                        else:
+                            task_status.started()
+                            started = True
+                        delay = 1.0
+                        await self._watch()
+                except Exception as exc:
+                    if not started:
+                        raise
+                    log.warning("upstream %r: %s", self.name, exc)
+                finally:
+                    self.session = None
+                    self.alive = False
+                if self._stop.is_set():
+                    break
+                log.info("retrying upstream %r in %.0fs", self.name, delay)
+                with anyio.move_on_after(delay):
+                    await self._stop.wait()
+                delay = min(delay * 2, self.max_backoff)
         finally:
-            self.session = None
-            self.alive = False
             self._done.set()
+
+    async def _watch(self) -> None:
+        # ping now and then so a dead upstream is noticed before someone calls it
+        self._wake = anyio.Event()
+        if self._stop.is_set():
+            return
+        while not self._wake.is_set():
+            with anyio.move_on_after(self.ping_interval):
+                await self._wake.wait()
+            if self._wake.is_set():
+                return
+            try:
+                await self.session.send_ping()
+            except Exception:
+                log.error("lost connection to upstream %r", self.name)
+                return
+
+    async def _reconnected(self) -> None:
+        if self.on_reconnect is None:
+            return
+        try:
+            await self.on_reconnect()
+        except Exception:
+            log.exception("refresh after reconnecting to %r failed", self.name)
 
     async def _open(self, stack: AsyncExitStack) -> None:
         if self.config.transport == "http":
@@ -90,6 +139,7 @@ class Upstream:
 
     async def aclose(self) -> None:
         self._stop.set()
+        self._wake.set()
         if self._done is not None:
             await self._done.wait()
 
