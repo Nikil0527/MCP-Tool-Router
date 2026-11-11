@@ -16,7 +16,8 @@ Work in progress, adding features and cleaning things up as I go
 - Caches results for tools marked as cacheable
 - Audit log of every tool call
 - Timeouts on upstream calls
-- Keeps running if an upstream fails to start or dies later
+- Keeps running if an upstream fails to start
+- Reconnects to upstreams that die, with backoff
 - Health check at /health
 
 ## Tech Stack
@@ -31,6 +32,13 @@ Work in progress, adding features and cleaning things up as I go
 pip install -r requirements.txt
 GATEWAY_TOKENS=dev:secret uvicorn gateway.main:app --app-dir src --port 8000
 GATEWAY_TOKEN=secret python scripts/client_demo.py
+```
+
+Or with Docker
+
+```
+docker build -t mcp-tool-router .
+docker run -p 8000:8000 -e GATEWAY_TOKENS=dev:secret mcp-tool-router
 ```
 
 ## Config

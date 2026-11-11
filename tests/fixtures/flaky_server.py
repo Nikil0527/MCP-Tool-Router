@@ -1,6 +1,7 @@
-"""test upstream with a slow tool and a tool that kills the process"""
+"""test upstream with a slow tool and tools that kill the process"""
 
 import os
+import threading
 
 import anyio
 
@@ -13,6 +14,7 @@ TOOLS = [
     types.Tool(name="ping", description="returns right away", inputSchema=EMPTY),
     types.Tool(name="slow", description="sleeps for two seconds", inputSchema=EMPTY),
     types.Tool(name="die", description="exits the process", inputSchema=EMPTY),
+    types.Tool(name="die_soon", description="exits shortly after replying", inputSchema=EMPTY),
 ]
 
 
@@ -23,6 +25,8 @@ async def on_list_tools(ctx, params):
 async def on_call_tool(ctx, params):
     if params.name == "die":
         os._exit(1)
+    if params.name == "die_soon":
+        threading.Timer(0.3, os._exit, args=(1,)).start()
     if params.name == "slow":
         await anyio.sleep(2)
     return types.CallToolResult(content=[types.TextContent(type="text", text=params.name)])
